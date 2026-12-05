@@ -38,6 +38,19 @@ public class SymbolTableEntry
 	/* The prevtopIndex is just for debug purposes ... */
 	/****************************************************/
 	public int prevtopIndex;
+
+	/*******************************************************************/
+	/* What the name is: TYPE, GLOBAL_VAR, ... (null for SCOPE-BOUNDARY) */
+	/*******************************************************************/
+	public SymbolKind kind;
+
+	/*******************************************************************/
+	/* SCOPE-BOUNDARY markers only: which scope this marker opens,     */
+	/* and its owner (TypeFunction for FUNCTION, TypeClass for CLASS)  */
+	/*******************************************************************/
+	public ScopeKind scopeKind;
+	public Type owner;
+
 	
 	/******************/
 	/* CONSTRUCTOR(S) */
@@ -48,7 +61,10 @@ public class SymbolTableEntry
 		int index,
 		SymbolTableEntry next,
 		SymbolTableEntry prevtop,
-		int prevtopIndex)
+		int prevtopIndex,
+		SymbolKind kind,
+		ScopeKind scopeKind,
+		Type owner)
 	{
 		this.index = index;
 		this.name = name;
@@ -56,5 +72,10 @@ public class SymbolTableEntry
 		this.next = next;
 		this.prevtop = prevtop;
 		this.prevtopIndex = prevtopIndex;
+		this.kind = kind;
+		this.scopeKind = scopeKind;
+		this.owner = owner;
 	}
+
+
 }

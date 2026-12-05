@@ -7,6 +7,7 @@ package symboltable;
 /* GENERAL IMPORTS */
 /*******************/
 import java.io.PrintWriter;
+import java.util.HashMap;
 
 /*******************/
 /* PROJECT IMPORTS */
@@ -26,6 +27,13 @@ public class SymbolTable
 	private SymbolTableEntry[] table = new SymbolTableEntry[hashArraySize];
 	private SymbolTableEntry top;
 	private int topIndex = 0;
+
+	/* members (fields and methods) of every class, kept after its scope is closed */
+	private HashMap<TypeClass, HashMap<String, SymbolTableEntry>> classMembers =
+		new HashMap<TypeClass, HashMap<String, SymbolTableEntry>>();
+
+	/* true -> printMe() writes a Graphviz picture after every change ("make debug" only) */
+	public static boolean DEBUG = false;	
 	
 	/**************************************************************/
 	/* A very primitive hash function for exposition purposes ... */
@@ -46,7 +54,7 @@ public class SymbolTable
 	/****************************************************************************/
 	/* Enter a variable, function, class type or array type to the symbol table */
 	/****************************************************************************/
-	public void enter(String name, Type t)
+	private SymbolTableEntry push(String name, Type t, SymbolKind kind, ScopeKind scopeKind, Type owner)
 	{
 		/*************************************************/
 		/* [1] Compute the hash value for this new entry */
@@ -62,7 +70,7 @@ public class SymbolTable
 		/**************************************************************************/
 		/* [3] Prepare a new symbol table entry with name, type, next and prevtop */
 		/**************************************************************************/
-		SymbolTableEntry e = new SymbolTableEntry(name,t,hashValue,next,top, topIndex++);
+		SymbolTableEntry e = new SymbolTableEntry(name,t,hashValue,next,top, topIndex++, kind, scopeKind, owner);
 
 		/**********************************************/
 		/* [4] Update the top of the symbol table ... */
@@ -78,30 +86,219 @@ public class SymbolTable
 		/* [6] Print Symbol Table */
 		/**************************/
 		printMe();
+		return e;
 	}
 
-	/***********************************************/
-	/* Find the inner-most scope element with name */
-	/***********************************************/
-	public Type find(String name)
+	/* the class we are inside (also inside its methods), or null outside classes */
+	public TypeClass currentClass()
 	{
-		SymbolTableEntry e;
-				
-		for (e = table[hash(name)]; e != null; e = e.next)
+		for (SymbolTableEntry e = top; e != null; e = e.prevtop)
 		{
-			if (name.equals(e.name))
+			if (e.name.equals("SCOPE-BOUNDARY") && e.scopeKind == ScopeKind.CLASS)
 			{
-				return e.type;
+				return (TypeClass) e.owner;
 			}
 		}
-		
 		return null;
 	}
 
-	/********************************************************/
-	/* Find element with name in the current scope only ... */
-	/********************************************************/
-	public Type findInCurrentScope(String name)
+	/* the function or method we are inside (for "return" checks), or null outside functions */
+	public TypeFunction currentFunction()
+	{
+		for (SymbolTableEntry e = top; e != null; e = e.prevtop)
+		{
+			if (e.name.equals("SCOPE-BOUNDARY") && e.scopeKind == ScopeKind.FUNCTION)
+			{
+				return (TypeFunction) e.owner;
+			}
+		}
+		return null;
+	}
+
+
+	/* remember a field or method of the current class */
+	private void rememberMember(SymbolTableEntry e)
+	{
+		TypeClass c = currentClass();
+		HashMap<String, SymbolTableEntry> members = classMembers.get(c);
+		if (members == null)                       // first member of this class
+		{
+			members = new HashMap<String, SymbolTableEntry>();
+			classMembers.put(c, members);
+		}
+		members.put(e.name, e);
+	}
+
+	/* a member (field or method) of cls or of one of its superclasses - for "v.f" and "v.f(...)" */
+	public SymbolTableEntry lookupMember(TypeClass cls, String name)
+	{
+		for (TypeClass c = cls; c != null; c = c.father)
+		{
+			HashMap<String, SymbolTableEntry> members = classMembers.get(c);
+			if(members != null) {
+				SymbolTableEntry from_members = members.get(name);
+				if(from_members != null) {
+					return from_members;
+				}
+			}
+		}
+		return null;
+	}
+
+	/* a member of a SUPERCLASS of cls (not of cls itself) - for overriding / shadowing checks */
+	public SymbolTableEntry lookupInheritedMember(TypeClass cls, String name)
+	{
+		if(cls.father == null) {
+			return null;
+		} else {
+			return lookupMember(cls.father, name);
+		}
+	}
+
+	/* put a SCOPE-BOUNDARY marker that knows its scope kind and owner */
+	private void openScope(ScopeKind scopeKind, Type owner)
+	{
+		push("SCOPE-BOUNDARY", new TypeForScopeBoundaries("NONE"), null, scopeKind, owner);
+	}
+
+
+	public void beginBlockScope()              
+	{ 
+		openScope(ScopeKind.BLOCK, null);
+	}
+
+
+	public void beginFunctionScope(TypeFunction f)  
+	{ 
+		openScope(ScopeKind.FUNCTION, f);
+	}
+
+
+	public void beginClassScope(TypeClass c)         
+	{ 
+		openScope(ScopeKind.CLASS, c);
+	}
+
+	public void enter(String name, Type t)
+{
+	if (t instanceof TypeFunction)
+	{
+		enterFunction(name, (TypeFunction) t);
+	}
+	else
+	{
+		enterVariable(name, t);
+	}
+}
+
+
+	/* the kind of the innermost open scope (GLOBAL if no scope is open) */
+	private ScopeKind currentScopeKind()
+	{
+		for (SymbolTableEntry e = top; e != null; e = e.prevtop)
+		{
+			if (e.name.equals("SCOPE-BOUNDARY"))
+			{
+				return e.scopeKind;
+			}
+		}
+		return ScopeKind.GLOBAL;
+	}
+
+
+	public void enterType(String name, Type t)
+	{
+		push(name, t, SymbolKind.TYPE, null, null);
+	}
+
+	public void enterVariable(String name, Type t)
+	{
+		ScopeKind s = currentScopeKind();
+		if (s == ScopeKind.GLOBAL)
+			{
+				push(name, t, SymbolKind.GLOBAL_VAR, null, null);
+			}
+		else if (s == ScopeKind.CLASS)
+			{
+				SymbolTableEntry e = push(name, t, SymbolKind.FIELD, null, null);
+				rememberMember(e);
+			}
+		else
+			{
+				push(name, t, SymbolKind.LOCAL_VAR, null, null);
+			}
+
+	}
+
+	public void enterParam(String name, Type t)
+	{
+		push(name, t, SymbolKind.PARAM, null, null);
+	}
+
+	public void enterFunction(String name, TypeFunction t)
+	{
+		if (currentScopeKind() == ScopeKind.CLASS) {
+		SymbolTableEntry e = push(name, t, SymbolKind.METHOD, null, null);
+		rememberMember(e);
+	}
+		else {
+			push(name, t, SymbolKind.FUNCTION, null, null);
+		}
+	}
+
+
+
+	/***********************************************/
+	/* Find the inner-most scope element with name */
+	/* (old API: returns only the type)            */
+	/***********************************************/
+	public Type find(String name)
+	{
+		SymbolTableEntry e = lookup(name);
+		if (e == null)
+		{
+			return null;
+		}
+		return e.type;
+	}
+
+	/* the innermost visible entry with this name, or null if not declared */
+	public SymbolTableEntry lookup(String name)
+	{
+		for (SymbolTableEntry e = top; e != null; e = e.prevtop)
+		{
+			if (name.equals(e.name))
+			{
+				return e;
+			}
+
+			/* passing a class boundary: search the superclasses before going further out */
+			if (e.name.equals("SCOPE-BOUNDARY") && e.scopeKind == ScopeKind.CLASS)
+			{
+				SymbolTableEntry inherited = lookupInheritedMember((TypeClass) e.owner, name);
+				if (inherited != null)
+				{
+					return inherited;
+				}
+			}
+		}
+		return null;
+	}
+
+	/* the type with this name, or null if the name is not declared or is not a type */
+	public Type lookupType(String name)
+	{
+		SymbolTableEntry e = lookup(name);
+		if(e != null && e.kind == SymbolKind.TYPE) {
+			return e.type;
+		} else {
+			return null;
+		}
+	}
+
+
+	/* the entry with this name in the current (innermost) scope only, or null */
+	public SymbolTableEntry lookupInCurrentScope(String name)
 	{
 		SymbolTableEntry currentEntry = top;
 
@@ -109,33 +306,41 @@ public class SymbolTable
 		{
 			if (name.equals(currentEntry.name))
 			{
-				return currentEntry.type;
+				return currentEntry;          // the whole entry, not .type
 			}
 			currentEntry = currentEntry.prevtop;
 		}
-
 		return null;
 	}
 
-	/***************************************************************************/
-	/* begine scope = Enter the <SCOPE-BOUNDARY> element to the data structure */
-	/***************************************************************************/
+	/* for duplicate checks: is this name already declared in the current scope? */
+	public boolean isDeclaredInCurrentScope(String name)
+		{
+			return lookupInCurrentScope(name) != null;
+		}
+
+	
+
+
+	/********************************************************/
+	/* Find element with name in the current scope only ... */
+	/* (old API: returns only the type)                     */
+	/********************************************************/
+	public Type findInCurrentScope(String name)
+	{
+		SymbolTableEntry e = lookupInCurrentScope(name);
+		if (e == null)
+		{
+			return null;
+		}
+		return e.type;
+	}
+	/*******************************************************/
+	/* old API: a plain block scope (kept for old callers) */
+	/*******************************************************/
 	public void beginScope()
 	{
-		/************************************************************************/
-		/* Though <SCOPE-BOUNDARY> entries are present inside the symbol table, */
-		/* they are not really types. In order to be able to debug print them,  */
-		/* a special TYPE_FOR_SCOPE_BOUNDARIES was developed for them. This     */
-		/* class only contain their type name which is the bottom sign: _|_     */
-		/************************************************************************/
-		enter(
-			"SCOPE-BOUNDARY",
-			new TypeForScopeBoundaries("NONE"));
-
-		/*********************************************/
-		/* Print the symbol table after every change */
-		/*********************************************/
-		printMe();
+		beginBlockScope();
 	}
 
 	/********************************************************************************/
@@ -147,7 +352,7 @@ public class SymbolTable
 		/**************************************************************************/
 		/* Pop elements from the symbol table stack until a SCOPE-BOUNDARY is hit */		
 		/**************************************************************************/
-		while (top.name != "SCOPE-BOUNDARY")
+		while (!top.name.equals("SCOPE-BOUNDARY"))
 		{
 			table[top.index] = top.next;
 			topIndex = topIndex -1;
@@ -170,6 +375,8 @@ public class SymbolTable
 	
 	public void printMe()
 	{
+
+		if (!DEBUG) { return; }
 		int i=0;
 		int j=0;
 		String dirname="./output/";
@@ -269,8 +476,9 @@ public class SymbolTable
 			/*****************************************/
 			/* [1] Enter primitive types int, string */
 			/*****************************************/
-			instance.enter("int",   TypeInt.getInstance());
-			instance.enter("string", TypeString.getInstance());
+			instance.enterType("int",    TypeInt.getInstance());
+			instance.enterType("string", TypeString.getInstance());
+			instance.enterType("void",   TypeVoid.getInstance());
 
 			/*************************************/
 			/* [2] How should we handle void ??? */
@@ -279,14 +487,19 @@ public class SymbolTable
 			/***************************************/
 			/* [3] Enter library function PrintInt */
 			/***************************************/
-			instance.enter(
+			instance.enterFunction(
 				"PrintInt",
 				new TypeFunction(
 					TypeVoid.getInstance(),
 					"PrintInt",
-					new TypeList(
-						TypeInt.getInstance(),
-						null)));
+					new TypeList(TypeInt.getInstance(), null)));
+
+			instance.enterFunction(
+				"PrintString",
+				new TypeFunction(
+					TypeVoid.getInstance(),
+					"PrintString",
+					new TypeList(TypeString.getInstance(), null)));
 			
 		}
 		return instance;
