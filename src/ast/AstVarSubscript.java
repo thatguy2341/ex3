@@ -1,5 +1,7 @@
 package ast;
 
+import types.*;
+
 public class AstVarSubscript extends AstVar
 {
 	public AstVar var;
@@ -56,5 +58,44 @@ public class AstVarSubscript extends AstVar
 		/****************************************/
 		if (var       != null) AstGraphviz.getInstance().logEdge(serialNumber,var.serialNumber);
 		if (subscript != null) AstGraphviz.getInstance().logEdge(serialNumber,subscript.serialNumber);
+	}
+
+	public Type semantMe()
+	{
+		Type t1 = null;
+		TypeArray ta = null;
+		Type t2 = null;
+
+		/* [1] Recursively semant var */
+		if (var != null) t1 = var.semantMe();
+
+		/* [2] Make sure var is an array */
+		if (t1 == null || t1.isArray() == false)
+		{
+			throw new SemanticException(lineNumber);
+		}
+		else
+		{
+			ta = (TypeArray) t1;
+		}
+
+		/* [3] Make sure subscript is an int */
+		if (subscript != null) t2 = subscript.semantMe();
+		if (t2 == null || t2 != TypeInt.getInstance())
+		{
+			throw new SemanticException(lineNumber);
+		}
+
+		/* [4] Reject negative constant integer subscript */
+		if (subscript instanceof AstExpInt)
+		{
+			if (((AstExpInt) subscript).value < 0)
+			{
+				throw new SemanticException(lineNumber);
+			}
+		}
+
+		/* [5] Return the array element type */
+		return ta.elementType;
 	}
 }
