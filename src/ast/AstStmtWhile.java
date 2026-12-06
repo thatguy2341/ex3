@@ -1,5 +1,8 @@
 package ast;
 
+import types.*;
+import symboltable.*;
+
 public class AstStmtWhile extends AstStmt
 {
 	public AstExp cond;
@@ -44,5 +47,27 @@ public class AstStmtWhile extends AstStmt
 
 		if (cond != null) AstGraphviz.getInstance().logEdge(serialNumber,cond.serialNumber);
 		if (body != null) AstGraphviz.getInstance().logEdge(serialNumber,body.serialNumber);
+	}
+
+	public Type semantMe()
+	{
+		/* [0] Semant the Condition */
+		if (cond == null || cond.semantMe() != TypeInt.getInstance())
+		{
+			throw new SemanticException(lineNumber);
+		}
+
+		/* [1] Begin While Scope */
+		SymbolTable.getInstance().beginScope();
+		/* [2] Semant While Body */
+		if (body != null)
+		{
+			body.semantMe();
+		}
+		/* [3] End While Scope */
+		SymbolTable.getInstance().endScope();
+
+		/* [4] Return value is irrelevant for 'while' statement */
+		return null;	
 	}
 }

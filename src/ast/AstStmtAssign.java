@@ -64,18 +64,94 @@ public class AstStmtAssign extends AstStmt
 		AstGraphviz.getInstance().logEdge(serialNumber,exp.serialNumber);
 	}
 
+	private boolean isSubclass(TypeClass sub, TypeClass sup)
+	{
+		/* Check whether sub is the same class as sup or inherits from it */
+		TypeClass curr = sub;
+		while (curr != null)
+		{
+			if (curr == sup)
+			{
+				return true;
+			}
+			curr = curr.father;
+		}
+		return false;
+	}
+
 	public Type semantMe()
 	{
+		/* Validate assignment compatibility between target variable and assigned expression */
+
+		/* [1] Resolve both sides and reject null or void types */
 		Type t1 = null;
 		Type t2 = null;
-		
+
 		if (var != null) t1 = var.semantMe();
 		if (exp != null) t2 = exp.semantMe();
-		
-		if (t1 != t2)
+
+		if (t1 == null || t2 == null)
 		{
-			System.out.format(">> ERROR [%d:%d] type mismatch for var := exp\n",6,6);				
+			throw new SemanticException(lineNumber);
 		}
-		return null;
+		if (t1 == TypeVoid.getInstance() || t2 == TypeVoid.getInstance())
+		{
+			throw new SemanticException(lineNumber);
+		}
+
+		/* [2] Nil assignment: allowed only when target is a class or an array */
+		if (t2 == TypeNil.getInstance())
+		{
+			if (!t1.isClass() && !t1.isArray())
+			{
+				throw new SemanticException(lineNumber);
+			}
+			return null;
+		}
+
+		/* [3] Primitive assignment: exact type match required */
+		if (t1 == TypeInt.getInstance() || t1 == TypeString.getInstance())
+		{
+			if (t1 != t2)
+			{
+				throw new SemanticException(lineNumber);
+			}
+			return null;
+		}
+
+		/* [4] Class assignment: source must be same class or subclass of target */
+		if (t1.isClass() && t2.isClass())
+		{
+			if (!isSubclass((TypeClass) t2, (TypeClass) t1))
+			{
+				throw new SemanticException(lineNumber);
+			}
+			return null;
+		}
+
+		/* [5] Array assignment: distinguish between 'new T[e]' and an existing array variable */
+		if (t1.isArray() && t2.isArray())
+		{
+			TypeArray a1 = (TypeArray) t1;
+			TypeArray a2 = (TypeArray) t2;
+
+			/* New array allocation (name == null): element types must match exactly */
+			if (a2.name == null)
+			{
+				if (a1.elementType != a2.elementType)
+				{
+					throw new SemanticException(lineNumber);
+				}
+			}
+			/* Existing array variable (name != null): both sides must share the exact same array type */
+			else if (t1 != t2)
+			{
+				throw new SemanticException(lineNumber);
+			}
+			return null;
+		}
+
+		/* Any other type combination is invalid */
+		throw new SemanticException(lineNumber);
 	}
 }
