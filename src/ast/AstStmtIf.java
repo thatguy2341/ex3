@@ -60,32 +60,33 @@ public class AstStmtIf extends AstStmt
 
 	public Type semantMe()
 	{
-		/****************************/
+		/* Validate that condition is int and check 'if' and optional 'else' blocks in separate scopes */
+
 		/* [0] Semant the Condition */
-		/****************************/
-		if (cond.semantMe() != TypeInt.getInstance())
+		if (cond == null || cond.semantMe() != TypeInt.getInstance())
 		{
-			System.out.format(">> ERROR [%d:%d] condition inside IF is not integral\n",2,2);
+			throw new SemanticException(lineNumber);
 		}
-		
-		/*************************/
+
 		/* [1] Begin If Scope */
-		/*************************/
 		SymbolTable.getInstance().beginScope();
-
-		/***************************/
-		/* [2] Semant Data Members */
-		/***************************/
-		body.semantMe();
-
-		/*****************/
-		/* [3] End Scope */
-		/*****************/
+		/* [2] Semant If Body */
+		if (body != null)
+		{
+			body.semantMe();
+		}
+		/* [3] End If Scope */
 		SymbolTable.getInstance().endScope();
 
-		/***************************************************/
-		/* [4] Return value is irrelevant for if statement */
-		/**************************************************/
-		return null;		
+		/* [4] Semant Else Body in a separate scope if present */
+		if (elseBody != null)
+		{
+			SymbolTable.getInstance().beginScope();
+			elseBody.semantMe();
+			SymbolTable.getInstance().endScope();
+		}
+
+		/* [5] Return value is irrelevant for if statement */
+		return null;	
 	}	
 }
