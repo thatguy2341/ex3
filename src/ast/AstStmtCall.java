@@ -1,5 +1,7 @@
 package ast;
 
+import types.*;
+
 public class AstStmtCall extends AstStmt
 {
 	/******************************/
@@ -43,5 +45,17 @@ public class AstStmtCall extends AstStmt
 			"STMT\nCALL");
 
 		if (call != null) AstGraphviz.getInstance().logEdge(serialNumber,call.serialNumber);
+	}
+
+	/* Validate the underlying function/method call; statements have no return type */
+	public Type semantMe()
+	{
+		if (call == null)
+		{
+			throw new SemanticException(lineNumber);
+		}
+
+		call.semantMe();
+		return null;
 	}
 }
