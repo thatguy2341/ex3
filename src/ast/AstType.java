@@ -1,5 +1,9 @@
 package ast;
 
+import types.*;
+import symboltable.*;
+
+
 public class AstType extends AstNode
 {
 	/*****************************************************/
@@ -39,5 +43,23 @@ public class AstType extends AstNode
 		AstGraphviz.getInstance().logNode(
 				serialNumber,
 			String.format("TYPE\n(%s)", name));
+	}
+
+	/*****************************************************************/
+	/* Resolve a type name (int, string, void, a class, an array).   */
+	/* lookupType returns null when the name is undeclared OR is not */
+	/* a type (e.g. a variable name), and both are errors.           */
+	/* int, string and void are already in the global scope, so no  */
+	/* special cases are needed. void is returned like any type:     */
+	/* each caller decides whether void is allowed there.            */
+	/*****************************************************************/
+	public Type semantMe()
+	{
+		Type t = SymbolTable.getInstance().lookupType(name);
+		if (t == null)
+		{
+			throw new SemanticException(lineNumber, "non existing type");
+		}
+		return t;
 	}
 }

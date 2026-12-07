@@ -59,61 +59,88 @@ public class AstDecFunc extends AstDec
 		if (body       != null) AstGraphviz.getInstance().logEdge(serialNumber,body.serialNumber);
 	}
 
+	/*****************************************************************/
+	/* Semantic check of: returnType name ( params ) { body }        */
+	/*****************************************************************/
 	public Type semantMe()
 	{
-		Type t;
-		Type returnType = null;
-		TypeList type_list = null;
+		SymbolTable st = SymbolTable.getInstance();
 
-		/*******************/
-		/* [0] return type */
-		/*******************/
-		returnType = SymbolTable.getInstance().find(this.returnType.name);
-		if (returnType == null)
+		/*************************************************************/
+		/* [1] Return type: any existing type. void is allowed here  */
+		/*     (and only here). Classes and arrays are allowed too   */
+		/*************************************************************/
+		Type ret = returnType.semantMe();
+
+		/*************************************************************/
+		/* [2] Resolve the parameter types and build the TypeList in */
+		/*     A parameter can never be void 			             */
+		/*************************************************************/
+		TypeList paramTypes = null;
+		TypeList last = null;
+		for (AstParamList it = params; it != null; it = it.tail)
 		{
-			System.out.format(">> ERROR [%d:%d] non existing return type %s\n",6,6,returnType);				
+			Type pt = it.head.type.semantMe();
+			if (pt == TypeVoid.getInstance())
+			{
+				throw new SemanticException(it.head.lineNumber, "void parameter");
+			}
+			TypeList node = new TypeList(pt, null);
+			if (last == null) paramTypes = node; // If first node
+			else              last.tail  = node;
+			last = node;
 		}
-	
-		/****************************/
-		/* [1] Begin Function Scope */
-		/****************************/
-		SymbolTable.getInstance().beginScope();
+		// Define function type:
+		TypeFunction f = new TypeFunction(ret, name, paramTypes); 
 
-		/***************************/
-		/* [2] Semant Input Params */
-		/***************************/
-		for (AstParamList it = params; it  != null; it = it.tail)
+		// Check for overloading:
+		if (st.isDeclaredInCurrentScope(name))
 		{
-			t = SymbolTable.getInstance().find(it.head.type.name);
-			if (t == null)
+			throw new SemanticException(lineNumber, "name already declared in scope");
+		}
+
+		// For methods, check for overriding:
+		TypeClass cls = st.currentClass();
+		if (cls != null)
+		{
+			SymbolTableEntry inherited = st.lookupInheritedMember(cls, name);
+			if (inherited != null &&
+				(inherited.kind != SymbolKind.METHOD || !((TypeFunction) inherited.type).equals(f)))
 			{
-				System.out.format(">> ERROR [%d:%d] non existing type %s\n",2,2,it.head.type.name);				
-			}
-			else
-			{
-				type_list = new TypeList(t,type_list);
-				SymbolTable.getInstance().enter(it.head.name,t);
+				throw new SemanticException(lineNumber, "illegal override / shadowing");
 			}
 		}
 
-		/*******************/
-		/* [3] Semant Body */
-		/*******************/
-		body.semantMe();
+		// Enter the function in the symbol table, so it can be called recursively:
+		st.enterFunction(name, f);
 
-		/*****************/
-		/* [4] End Scope */
-		/*****************/
-		SymbolTable.getInstance().endScope();
+		/*************************************************************/
+		/* [3] Open a FUNCTION scope (so currentFunction() works for */
+		/*     return checks). Parameters and the top of the body    */
+		/*     share this one scope.			                     */
+		/*************************************************************/
+		st.beginFunctionScope(f);
 
-		/***************************************************/
-		/* [5] Enter the Function Type to the Symbol Table */
-		/***************************************************/
-		SymbolTable.getInstance().enter(name,new TypeFunction(returnType,name,type_list));
+		TypeList pt = paramTypes;
+		for (AstParamList it = params; it != null; it = it.tail, pt = pt.tail)
+		{
+			if (st.isDeclaredInCurrentScope(it.head.name))
+			{
+				throw new SemanticException(it.head.lineNumber, "duplicate parameter name");
+			}
+			st.enterParam(it.head.name, pt.head);
+		}
 
-		/************************************************************/
-		/* [6] Return value is irrelevant for function declarations */
-		/************************************************************/
-		return null;		
+		/*************************************************************/
+		/* [7] Semant the body. Return statements check themselves   */
+		/*     they are part of an stmtList, which there semantMe    */
+		/*	   checks if the return type is correct                  */
+		/*************************************************************/
+		if (body != null) body.semantMe();
+
+		st.endScope();
+
+		// Return value is irrelavant for functions declarations:
+		return null;
 	}
 }

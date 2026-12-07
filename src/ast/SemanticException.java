@@ -8,4 +8,9 @@ public class SemanticException extends RuntimeException
 	{
 		this.lineNumber = lineNumber;
 	}
+	public SemanticException(int lineNumber, String message)
+	{
+		super(message);
+		this.lineNumber = lineNumber;
+	}
 }

@@ -57,36 +57,64 @@ public class AstDecVar extends AstDec
 		if (initValue != null) AstGraphviz.getInstance().logEdge(serialNumber,initValue.serialNumber);
 	}
 
+	/*****************************************************************/
+	/* Semantic check of: type name; || type name = initValue;       */
+	/*****************************************************************/
 	public Type semantMe()
 	{
-		Type t;
-	
-		/****************************/
-		/* [1] Check If Type exists */
-		/****************************/
-		t = SymbolTable.getInstance().find(type.name);
-		if (t == null)
+		SymbolTable st = SymbolTable.getInstance();
+
+		/*************************************************************/
+		/* [1] Type for variable cannot be void 				    */
+		/*************************************************************/
+		Type t = type.semantMe();
+		if (t == TypeVoid.getInstance())
 		{
-			System.out.format(">> ERROR [%d:%d] non existing type %s\n",2,2,type.name);
-			System.exit(0);
-		}
-		
-		/**************************************/
-		/* [2] Check That Name does NOT exist */
-		/**************************************/
-		if (SymbolTable.getInstance().find(name) != null)
-		{
-			System.out.format(">> ERROR [%d:%d] variable %s already exists in scope\n",2,2,name);				
+			throw new SemanticException(lineNumber, "variable of type void");
 		}
 
-		/************************************************/
-		/* [3] Enter the Identifier to the Symbol Table */
-		/************************************************/
-		SymbolTable.getInstance().enter(name,t);
+		/*************************************************************/
+		/* [2] The name must be new in the CURRENT scope only.    */
+		/*************************************************************/
+		if (st.isDeclaredInCurrentScope(name))
+		{
+			throw new SemanticException(lineNumber, "variable already exists in scope");
+		}
+
+		/*************************************************************/
+		/* [3] A FIELD (directly in a class body, not inside one of  */
+		/*     its methods) may not reuse the name of an inherited   */
+		/*     field or method. 									 */
+		/*************************************************************/
+		TypeClass cls = st.currentClass();
+		if (cls != null && st.currentFunction() == null && /*  == If we are in a class body, not inside a method: */
+			st.lookupInheritedMember(cls, name) != null)
+		{
+			throw new SemanticException(lineNumber, "field shadows an inherited member");
+		}
+
+		/***************************************************************/
+		/* [4] The initial value must be assignable to the type. It is */
+		/*      checked BEFORE the name is declared into symbol table  */
+		/***************************************************************/
+		if (initValue != null)
+		{
+			Type initType = initValue.semantMe();
+			if (initType == null || !initType.isTypeOf(t))
+			{
+				throw new SemanticException(lineNumber, "variable initialization type mismatch");
+			}
+		}
+
+		/*************************************************************/
+		/* [5] Enter the name. enterVariable picks the right kind by */
+		/*     itself: GLOBAL_VAR / FIELD / LOCAL_VAR.               */
+		/*************************************************************/
+		st.enterVariable(name, t);
 
 		/************************************************************/
-		/* [4] Return value is irrelevant for variable declarations */
+		/* [6] Return value is irrelevant for variable declarations */
 		/************************************************************/
-		return null;		
+		return null;
 	}
 }

@@ -125,20 +125,18 @@ public class AstExpCall extends AstExp
 		return funcType.returnType;
 	}
 
-	/* Look up memberName in classType and climb up its father chain */
+	/* Look up memberName in classType and climb up its father chain.
+	 * Uses the symbol table's member records (lookupMember searches the superclasses too),
+	 * because TypeClass.dataMembers is no longer filled by AstDecClass.
+	 * Only a METHOD counts: calling a field name as v.f(...) is an error (null is returned). */
 	private Type findMemberInClass(TypeClass classType, String memberName)
 	{
-		for (TypeClass curr = classType; curr != null; curr = curr.father)
+		SymbolTableEntry e = SymbolTable.getInstance().lookupMember(classType, memberName);
+		if (e == null || e.kind != SymbolKind.METHOD)
 		{
-			for (TypeList it = curr.dataMembers; it != null; it = it.tail)
-			{
-				if (it.head != null && memberName.equals(it.head.name))
-				{
-					return it.head;
-				}
-			}
+			return null;
 		}
-		return null;
+		return e.type;
 	}
 
 	/* Check whether an argument of type argType can be passed into paramType */
@@ -170,7 +168,8 @@ public class AstExpCall extends AstExp
 			}
 			if (isNewArray)
 			{
-				return ((TypeArray) paramType).type == ((TypeArray) argType).type;
+				/* TypeArray's field is called elementType (".type" did not compile) */
+				return ((TypeArray) paramType).elementType == ((TypeArray) argType).elementType;
 			}
 			return paramType == argType ||
 				(paramType.name != null && paramType.name.equals(argType.name));

@@ -59,8 +59,7 @@ public class AstParam extends AstNode
 			/**************************/
 			/* ERROR: undeclared type */
 			/**************************/
-			System.exit(0);
-			return null;
+			throw new SemanticException(lineNumber, "undeclared type");
 		}
 		else
 		{

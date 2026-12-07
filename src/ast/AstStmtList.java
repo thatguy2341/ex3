@@ -65,11 +65,14 @@ public class AstStmtList extends AstNode
 	}
 	
 
+	/*****************************************************************/
+	/* Semantic check of: stmts -> stmt stmts                        */
+	/*****************************************************************/
 	public Type semantMe()
 	{
 		if (head != null) head.semantMe();
 		if (tail != null) tail.semantMe();
-		
+
 		return null;
 	}
 }

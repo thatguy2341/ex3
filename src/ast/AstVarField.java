@@ -60,50 +60,35 @@ public class AstVarField extends AstVar
 		if (var != null) AstGraphviz.getInstance().logEdge(serialNumber,var.serialNumber);
 	}
 
+	/*****************************************************************/
+	/* Semantic check of: var.fieldName                              */
+	/*****************************************************************/
 	public Type semantMe()
 	{
+		/*************************************************************/
+		/* [1] var must have a class type                            */
+		/*************************************************************/
 		Type t = null;
-		TypeClass tc = null;
-		
-		/******************************/
-		/* [1] Recursively semant var */
-		/******************************/
 		if (var != null) t = var.semantMe();
-		
-		/*********************************/
-		/* [2] Make sure type is a class */
-		/*********************************/
-		if (t == null || t.isClass() == false)
+		if (t == null || !t.isClass())
 		{
 			throw new SemanticException(lineNumber);
 		}
-		else
+
+		/*************************************************************/
+		/* [2] fieldName must be a FIELD of that class or one of its */
+		/*     superclasses. lookupMember searches the members the   */
+		/*     symbol table recorded, a method name here is an error. */
+		/*************************************************************/
+		SymbolTableEntry e = SymbolTable.getInstance().lookupMember((TypeClass) t, fieldName);
+		if (e == null || e.kind != SymbolKind.FIELD)
 		{
-			tc = (TypeClass) t;
+			throw new SemanticException(lineNumber);
 		}
-		
-		/********************************************************/
-		/* [3] Look for fieldName inside tc or its superclasses */
-		/********************************************************/
-		for (TypeClass curr = tc; curr != null; curr = curr.father)
-		{
-			for (TypeList it = curr.dataMembers; it != null; it = it.tail)
-			{
-				if (it.head != null && it.head.name != null && it.head.name.equals(fieldName))
-				{
-					/* Return field type if member is a field, reject if it is a method */
-					if (it.head instanceof TypeClassVarDec)
-					{
-						return ((TypeClassVarDec) it.head).t;
-					}
-					throw new SemanticException(lineNumber);
-				}
-			}
-		}
-		
-		/*********************************************/
-		/* [4] fieldName does not exist in class var */
-		/*********************************************/
-		throw new SemanticException(lineNumber);
+
+		/*************************************************************/
+		/* [3] The result is the field's type                        */
+		/*************************************************************/
+		return e.type;
 	}
 }

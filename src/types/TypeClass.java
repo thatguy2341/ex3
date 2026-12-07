@@ -29,4 +29,21 @@ public class TypeClass extends Type
 	{
 		return true;
 	}
+
+	/*****************************************************************/
+	/* true if this class is otherClass or is a child of it  */
+	/*****************************************************************/
+	public boolean isSubClassOf(TypeClass otherClass)
+	{
+		TypeClass currentClass = this;
+		while (currentClass != null)
+		{
+			if (currentClass.equals(otherClass))
+			{
+				return true;
+			}
+			currentClass = currentClass.father;
+		}
+		return false;
+	}
 }

@@ -21,4 +21,22 @@ public class TypeFunction extends Type
 		this.returnType = returnType;
 		this.params = params;
 	}
+
+	/*************/
+	/* isFunction() */
+	/*************/
+	public boolean isFunction(){ return true;}
+
+
+	public boolean equals(Type otherType)
+	{
+		if (!otherType.isFunction()) return false;
+		TypeFunction otherFunc = (TypeFunction)otherType;
+		if (!this.returnType.equals(otherFunc.returnType)) return false;
+		if (this.params == null && otherFunc.params == null) return true;
+		if (this.params == null || otherFunc.params == null) return false;
+		if (!this.params.equals(otherFunc.params)) return false;
+		return true;
+	}
+	
 }

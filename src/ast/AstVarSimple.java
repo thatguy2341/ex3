@@ -50,25 +50,24 @@ public class AstVarSimple extends AstVar
 			String.format("SIMPLE\nVAR\n(%s)",name));
 	}
 
+	/*****************************************************************/
+	/* Semantic check of using a plain name as a variable.           */
+	/*****************************************************************/
 	public Type semantMe()
 	{
-		Type varType = SymbolTable.getInstance().find(name);
-		// Verify variable exists in some accessible scope 
-		if (varType == null)
+		/*************************************************************/
+		/* lookup searches innermost scope outward, and inside a     */
+		/* class also the superclasses (spec 2.7). The entry's kind  */
+		/* tells us if the name is a variable (global, local, param  */
+		/* or field); a type or function name used as a variable is */
+		/* an error. This replaces the old "type name == name" trick */
+		/* now that classes and arrays are entered as TYPE entries.  */
+		/*************************************************************/
+		SymbolTableEntry e = SymbolTable.getInstance().lookup(name);
+		if (e == null || !e.kind.isVariable())
 		{
 			throw new SemanticException(lineNumber);
 		}
-		// Verify identifier is not a function or void 
-		if (varType instanceof TypeFunction || varType instanceof TypeVoid)
-		{
-			throw new SemanticException(lineNumber);
-		}
-		// Verify identifier is not a type definition name such as a class or array
-		if (varType.name != null && varType.name.equals(name))
-		{
-			throw new SemanticException(lineNumber);
-		}
-
-		return varType;
+		return e.type;
 	}
 }
