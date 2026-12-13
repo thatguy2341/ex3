@@ -6,6 +6,7 @@ import ast.*;
 
 public class Main
 {
+	static final boolean DEBUG_AST = false;
 	static public void main(String argv[])
 	{
 		Lexer l;
@@ -47,7 +48,7 @@ public class Main
 			/*************************/
 			/* [6] Print the AST ... */
 			/*************************/
-			ast.printMe();
+			if (DEBUG_AST) ast.printMe();
 
 			/**************************/
 			/* [7] Semant the AST ... */
@@ -67,7 +68,7 @@ public class Main
 			/**************************************/
 			/* [10] Finalize AST GRAPHIZ DOT file */
 			/**************************************/
-			AstGraphviz.getInstance().finalizeFile();
+			if (DEBUG_AST) AstGraphviz.getInstance().finalizeFile();
     	}
 			     
 		catch (SemanticException e)
